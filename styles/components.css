@@ -8,10 +8,9 @@
   display: flex;
   gap: 10px;
   padding: 6px 14px;
-  background: rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.55);
   border-radius: 25px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.3s ease, visibility 0.3s ease;
@@ -80,7 +79,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background-image: url("../img/9_intro_outro_screens/game_over/game over.png");
+  background-image: url("../img/optimized/game_over.webp");
   background-size: cover;
   background-position: center;
   z-index: 10;
@@ -98,7 +97,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background-image: url("../img/You\ won,\ you\ lost/You\ Win\ A.png");
+  background-image: url("../img/optimized/you_win.webp");
   background-size: cover;
   background-position: center;
   z-index: 10;
@@ -149,7 +148,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background-image: url("../img/9_intro_outro_screens/start/startscreen_1.png");
+  background-image: url("../img/optimized/startscreen_1.webp");
   background-size: cover;
   background-position: center;
   z-index: 10;

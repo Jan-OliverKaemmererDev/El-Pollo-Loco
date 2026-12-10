@@ -18,20 +18,22 @@ class MoveableObject extends DrawableObject {
   };
 
   /**
-   * Applies gravity to the object frame-by-frame.
-   * @param {number} dt - delta time since last frame
+   * Applies smooth framerate-independent gravity to the object.
+   * Calibrated to match the original 25Hz gravity feel (1 step = 40ms).
+   * @param {number} dt - Delta time in milliseconds since last frame.
    */
   updateGravity(dt) {
-    this.gravityTimer += dt;
-    if (this.gravityTimer > 1000 / 25) {
-      if (this.isAboveGround() || this.speedY > 0) {
-        this.y -= this.speedY;
-        this.speedY -= this.acceleration;
-      } else {
-        this.speedY = 0;
+    if (this.isAboveGround() || this.speedY > 0) {
+      const scale = dt / 40;
+      this.y -= this.speedY * scale - 0.5 * this.acceleration * scale * scale;
+      this.speedY -= this.acceleration * scale;
+      if (this.y >= this.getGroundLevel() && this.speedY <= 0) {
         this.y = this.getGroundLevel();
+        this.speedY = 0;
       }
-      this.gravityTimer = 0;
+    } else {
+      this.speedY = 0;
+      this.y = this.getGroundLevel();
     }
   }
 
@@ -102,17 +104,19 @@ class MoveableObject extends DrawableObject {
   }
 
   /**
-   * Moves the object to the right by its speed value.
+   * Moves the object to the right scaled by delta time (calibrated to 60Hz base).
+   * @param {number} [dt=16.6667] - Delta time in milliseconds.
    */
-  moveRight() {
-    this.x += this.speed;
+  moveRight(dt = 16.6667) {
+    this.x += this.speed * (dt / 16.6667);
   }
 
   /**
-   * Moves the object to the left by its speed value.
+   * Moves the object to the left scaled by delta time (calibrated to 60Hz base).
+   * @param {number} [dt=16.6667] - Delta time in milliseconds.
    */
-  moveLeft() {
-    this.x -= this.speed;
+  moveLeft(dt = 16.6667) {
+    this.x -= this.speed * (dt / 16.6667);
   }
 
   /**
@@ -129,7 +133,8 @@ class MoveableObject extends DrawableObject {
   playAnimation(images) {
     let i = this.currentImage % images.length;
     let path = images[i];
-    this.img = this.imageCache[path];
+    this.sprite = this.imageCache[path] || assetManager.getSprite(path);
+    this.img = this.sprite.img;
     this.currentImage++;
   }
 }

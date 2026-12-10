@@ -20,13 +20,9 @@ class Cloud extends MoveableObject {
 
   /**
    * Called every frame from World.gameLoop
-   * @param {number} dt 
+   * @param {number} dt - Delta time in milliseconds.
    */
   update(dt) {
-    this.movementTimer += dt;
-    if (this.movementTimer > 1000 / 60) {
-      this.moveLeft();
-      this.movementTimer = 0;
-    }
+    this.moveLeft(dt);
   }
 }

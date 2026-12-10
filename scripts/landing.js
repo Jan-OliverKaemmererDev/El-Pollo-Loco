@@ -1,9 +1,22 @@
 /**
- * Starts the game by hiding the start screen and initializing the world.
+ * Starts the game by preloading all sprite sheets (if not ready yet), hiding the start screen, and initializing the world.
  */
-function startGame() {
+async function startGame() {
+  const startBtn = document.getElementById("btn-start");
+  if (typeof assetManager !== "undefined" && !assetManager.isLoaded) {
+    if (startBtn) {
+      startBtn.disabled = true;
+      startBtn.textContent = "Loading...";
+    }
+    await assetManager.preloadAll();
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.textContent = "Start Game";
+    }
+  }
+
   document.getElementById("start-screen").classList.add("hidden");
-  
+
   // Enable hover bar buttons
   const buttonsToEnable = ["btn-restart-hover", "btn-mute-music", "btn-mute-sounds"];
   buttonsToEnable.forEach(id => {
@@ -57,13 +70,16 @@ function restartGame() {
 }
 
 /**
- * Clears all running intervals to stop the current game loop cleanly.
+ * Stops the active game loop and clears all scheduled game timers and input state cleanly.
  */
 function clearAllGameIntervals() {
-    if (world) world.stop();
-    for (let i = 1; i < 9999; i++) {
-        window.clearInterval(i);
-      }
+  if (world) {
+    world.stop();
+    world = null;
+  }
+  if (typeof resetKeyboardState === "function") {
+    resetKeyboardState();
+  }
 }
 
 /**

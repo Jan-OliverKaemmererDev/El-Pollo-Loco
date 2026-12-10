@@ -1,235 +1,280 @@
 /**
- * Manages all game audio including background music, sound effects, and mute state persistence.
+ * Manages all game audio using the Web Audio API for low-latency SFX
+ * and lazy-loaded HTMLAudioElements for looping tracks (with graceful fallback).
  */
 class SoundManager {
-  backgroundMusic = new Audio("audio/elpolloloco-background-music.mp3");
-  bottleThrowSound = new Audio("audio/throwing-bottle.mp3");
-  bottleShatterSound = new Audio("audio/bottle-shattering.mp3");
-  chickenSound = new Audio("audio/chicken-sound.mp3");
-  smallChickenSound = new Audio("audio/chicken-small-sound.mp3");
-  snoreSound = new Audio("audio/snore-sound.mp3");
-  smashSound = new Audio("audio/smash-sound.mp3");
-  coinCollectSound = new Audio("audio/coin-collect.mp3");
-  winSound = new Audio("audio/win-sound.mp3");
-  gameOverSound = new Audio("audio/game-over-sound.mp3");
-  ouchSound = new Audio("audio/ouch-sound.mp3");
-  endbossGrowlSound = new Audio("audio/endboss-growl.mp3");
-  endbossChickenSound = new Audio("audio/endboss-chicken-sound.mp3");
-  jumpSound = new Audio("audio/jump.mp3");
-  landingSound = new Audio("audio/landing.mp3");
-  deathScreamSound = new Audio("audio/death-scream.mp3");
+  static SFX_FILES = {
+    bottleShatter: "audio/bottle-shattering.mp3",
+    smash: "audio/smash-sound.mp3",
+    coinCollect: "audio/coin-collect.mp3",
+    win: "audio/win-sound.mp3",
+    gameOver: "audio/game-over-sound.mp3",
+    ouch: "audio/ouch-sound.mp3",
+    endbossGrowl: "audio/endboss-growl.mp3",
+    jump: "audio/jump.mp3",
+    landing: "audio/landing.mp3",
+    deathScream: "audio/death-scream.mp3",
+  };
+
+  static LOOP_FILES = {
+    backgroundMusic: "audio/elpolloloco-background-music.mp3",
+    bottleThrow: "audio/throwing-bottle.mp3",
+    chicken: "audio/chicken-sound.mp3",
+    smallChicken: "audio/chicken-small-sound.mp3",
+    snore: "audio/snore-sound.mp3",
+    endbossChicken: "audio/endboss-chicken-sound.mp3",
+  };
+
+  audioCtx = null;
+  sfxBuffers = new Map();
+  sfxLoading = false;
+  htmlAudioCache = new Map();
 
   isMusicMuted = false;
   isSoundsMuted = false;
+  wasMusicPlayingBeforeHide = false;
 
   /**
-   * Creates a new SoundManager, configures looping sounds, and restores mute state from localStorage.
+   * Creates a new SoundManager and restores mute state from localStorage.
    */
   constructor() {
-    this.backgroundMusic.loop = true;
-    this.bottleThrowSound.loop = true;
-    this.chickenSound.loop = true;
-    this.smallChickenSound.loop = true;
-    this.snoreSound.loop = true;
-    this.endbossChickenSound.loop = true;
     this.isMusicMuted = localStorage.getItem("isMusicMuted") === "true";
     this.isSoundsMuted = localStorage.getItem("isSoundsMuted") === "true";
   }
 
   /**
-   * Plays the Endboss growl sound effect.
+   * Unlocks the Web Audio API context on user gesture and pre-decodes short SFX.
    */
-  playEndbossGrowlSound() {
-    if (this.isSoundsMuted) return;
-    this.endbossGrowlSound.currentTime = 0;
-    this.endbossGrowlSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the Endboss ambient chicken sound if not already playing.
-   */
-  playEndbossChickenSound() {
-    if (this.isSoundsMuted) return;
-    if (this.endbossChickenSound.paused) {
-      this.endbossChickenSound.play().catch((e) => console.warn(e));
+  unlock() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx && !this.audioCtx) {
+      try {
+        this.audioCtx = new AudioCtx();
+      } catch (_) {
+        this.audioCtx = null;
+      }
+    }
+    if (this.audioCtx && this.audioCtx.state === "suspended") {
+      this.audioCtx.resume().catch(() => {});
+    }
+    if (this.audioCtx && !this.sfxLoading && window.location.protocol !== "file:") {
+      this.sfxLoading = true;
+      this.preloadSfxBuffers();
     }
   }
 
   /**
-   * Stops the Endboss ambient chicken sound.
+   * Fetches and decodes all short sound effects into Web Audio buffers.
    */
-  stopEndbossChickenSound() {
-    this.endbossChickenSound.pause();
-  }
-
-  /**
-   * Plays the ouch sound when the character is hit.
-   */
-  playOuchSound() {
-    if (this.isSoundsMuted) return;
-    this.ouchSound.currentTime = 0;
-    this.ouchSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the win sound effect.
-   */
-  playWinSound() {
-    if (this.isSoundsMuted) return;
-    this.winSound.currentTime = 0;
-    this.winSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the game over sound effect.
-   */
-  playGameOverSound() {
-    if (this.isSoundsMuted) return;
-    this.gameOverSound.currentTime = 0;
-    this.gameOverSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the coin collection sound effect.
-   */
-  playCoinCollectSound() {
-    if (this.isSoundsMuted) return;
-    this.coinCollectSound.currentTime = 0;
-    this.coinCollectSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the smash sound when an enemy is killed.
-   */
-  playSmashSound() {
-    if (this.isSoundsMuted) return;
-    this.smashSound.currentTime = 0;
-    this.smashSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Plays the snore sound if not already playing.
-   */
-  playSnoreSound() {
-    if (this.isSoundsMuted) return;
-    if (this.snoreSound.paused) {
-      this.snoreSound.play().catch((e) => console.warn(e));
-    }
-  }
-
-  /**
-   * Stops the snore sound.
-   */
-  stopSnoreSound() {
-    if (!this.snoreSound.paused) {
-      this.snoreSound.pause();
-    }
-  }
-
-  /**
-   * Plays the chicken ambient sound.
-   */
-  playChickenSound() {
-    if (this.isSoundsMuted) return;
-    this.chickenSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Stops the chicken ambient sound.
-   */
-  stopChickenSound() {
-    this.chickenSound.pause();
-  }
-
-  /**
-   * Plays the small chicken ambient sound.
-   */
-  playSmallChickenSound() {
-    if (this.isSoundsMuted) return;
-    this.smallChickenSound.play().catch((e) => console.warn(e));
-  }
-
-  /**
-   * Stops the small chicken ambient sound.
-   */
-  stopSmallChickenSound() {
-    this.smallChickenSound.pause();
-  }
-
-  /**
-   * Plays the background music if not muted.
-   */
-  playBackgroundMusic() {
-    if (this.isMusicMuted) return;
-    this.backgroundMusic.play().catch((e) => {
-      console.warn("Autoplay prevented:", e);
+  preloadSfxBuffers() {
+    Object.entries(SoundManager.SFX_FILES).forEach(([key, url]) => {
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject()))
+        .then((buf) => this.audioCtx.decodeAudioData(buf))
+        .then((decoded) => {
+          this.sfxBuffers.set(key, decoded);
+        })
+        .catch(() => {
+          // Falls back silently to HTMLAudioElement if fetch/decode fails
+        });
     });
   }
 
   /**
-   * Pauses and resets the background music.
+   * Lazily creates and caches an HTMLAudioElement for the given key and URL.
+   * @param {string} key - Audio identifier.
+   * @param {string} url - File path.
+   * @param {boolean} [loop=false] - Whether the track should loop.
+   * @returns {HTMLAudioElement}
    */
+  getHtmlAudio(key, url, loop = false) {
+    let audio = this.htmlAudioCache.get(key);
+    if (!audio) {
+      audio = new Audio(url);
+      audio.loop = loop;
+      audio.preload = "auto";
+      this.htmlAudioCache.set(key, audio);
+    }
+    return audio;
+  }
+
+  /**
+   * Plays a one-shot sound effect via Web Audio API (zero latency) or HTMLAudio fallback.
+   * @param {string} key - Key in SoundManager.SFX_FILES.
+   */
+  playSfx(key) {
+    if (this.isSoundsMuted) return;
+
+    const buffer = this.sfxBuffers.get(key);
+    if (this.audioCtx && buffer) {
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      const source = this.audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.audioCtx.destination);
+      source.start(0);
+      return;
+    }
+
+    const url = SoundManager.SFX_FILES[key];
+    if (!url) return;
+    const audio = this.getHtmlAudio(key, url, false);
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+
+  /**
+   * Plays a looping audio track if not already playing.
+   * @param {string} key - Key in SoundManager.LOOP_FILES.
+   * @param {boolean} [reset=false] - Whether to restart from 0.
+   */
+  playLoop(key, reset = false) {
+    const isMusic = key === "backgroundMusic";
+    if (isMusic ? this.isMusicMuted : this.isSoundsMuted) return;
+
+    const url = SoundManager.LOOP_FILES[key];
+    if (!url) return;
+    const audio = this.getHtmlAudio(key, url, true);
+    if (reset) {
+      audio.currentTime = 0;
+    }
+    if (audio.paused) {
+      audio.play().catch(() => {});
+    }
+  }
+
+  /**
+   * Stops a looping audio track.
+   * @param {string} key - Key in SoundManager.LOOP_FILES.
+   * @param {boolean} [reset=false] - Whether to reset currentTime to 0.
+   */
+  stopLoop(key, reset = false) {
+    const audio = this.htmlAudioCache.get(key);
+    if (!audio) return;
+    if (!audio.paused) {
+      audio.pause();
+    }
+    if (reset) {
+      audio.currentTime = 0;
+    }
+  }
+
+  /**
+   * Pauses all active audio when the page/app goes to the background.
+   */
+  pauseAllForBackground() {
+    const bg = this.htmlAudioCache.get("backgroundMusic");
+    this.wasMusicPlayingBeforeHide = Boolean(bg && !bg.paused);
+    this.stopLoop("backgroundMusic", false);
+    this.stopAllGameplaySounds();
+    if (this.audioCtx && this.audioCtx.state === "running") {
+      this.audioCtx.suspend().catch(() => {});
+    }
+  }
+
+  /**
+   * Resumes audio after returning from background.
+   */
+  resumeAfterBackground() {
+    if (this.audioCtx && this.audioCtx.state === "suspended") {
+      this.audioCtx.resume().catch(() => {});
+    }
+    if (this.wasMusicPlayingBeforeHide && !this.isMusicMuted) {
+      this.playLoop("backgroundMusic", false);
+    }
+  }
+
+  // --- Public API (backwards-compatible) ---
+
+  playEndbossGrowlSound() {
+    this.playSfx("endbossGrowl");
+  }
+
+  playEndbossChickenSound() {
+    this.playLoop("endbossChicken");
+  }
+
+  stopEndbossChickenSound() {
+    this.stopLoop("endbossChicken");
+  }
+
+  playOuchSound() {
+    this.playSfx("ouch");
+  }
+
+  playWinSound() {
+    this.playSfx("win");
+  }
+
+  playGameOverSound() {
+    this.playSfx("gameOver");
+  }
+
+  playCoinCollectSound() {
+    this.playSfx("coinCollect");
+  }
+
+  playSmashSound() {
+    this.playSfx("smash");
+  }
+
+  playSnoreSound() {
+    this.playLoop("snore");
+  }
+
+  stopSnoreSound() {
+    this.stopLoop("snore");
+  }
+
+  playChickenSound() {
+    this.playLoop("chicken");
+  }
+
+  stopChickenSound() {
+    this.stopLoop("chicken");
+  }
+
+  playSmallChickenSound() {
+    this.playLoop("smallChicken");
+  }
+
+  stopSmallChickenSound() {
+    this.stopLoop("smallChicken");
+  }
+
+  playBackgroundMusic() {
+    this.playLoop("backgroundMusic");
+  }
+
   pauseBackgroundMusic() {
-    this.backgroundMusic.pause();
-    this.backgroundMusic.currentTime = 0;
+    this.stopLoop("backgroundMusic", true);
   }
 
-  /**
-   * Plays the bottle throw sound effect.
-   */
   playBottleThrowSound() {
-    if (this.isSoundsMuted) return;
-    this.bottleThrowSound.currentTime = 0;
-    this.bottleThrowSound.play().catch((e) => console.warn(e));
+    this.playLoop("bottleThrow", true);
   }
 
-  /**
-   * Stops the bottle throw sound and resets its position.
-   */
   stopBottleThrowSound() {
-    this.bottleThrowSound.pause();
-    this.bottleThrowSound.currentTime = 0;
+    this.stopLoop("bottleThrow", true);
   }
 
-  /**
-   * Plays the bottle shatter sound effect.
-   */
   playBottleShatterSound() {
-    if (this.isSoundsMuted) return;
-    this.bottleShatterSound.currentTime = 0;
-    this.bottleShatterSound.play().catch((e) => console.warn(e));
+    this.playSfx("bottleShatter");
   }
 
-  /**
-   * Plays the jump sound effect.
-   */
   playJumpSound() {
-    if (this.isSoundsMuted) return;
-    this.jumpSound.currentTime = 0;
-    this.jumpSound.play().catch((e) => console.warn(e));
+    this.playSfx("jump");
   }
 
-  /**
-   * Plays the landing sound effect.
-   */
   playLandingSound() {
-    if (this.isSoundsMuted) return;
-    this.landingSound.currentTime = 0;
-    this.landingSound.play().catch((e) => console.warn(e));
+    this.playSfx("landing");
   }
 
-  /**
-   * Plays the death scream sound effect.
-   */
   playDeathScreamSound() {
-    if (this.isSoundsMuted) return;
-    this.deathScreamSound.currentTime = 0;
-    this.deathScreamSound.play().catch((e) => console.warn(e));
+    this.playSfx("deathScream");
   }
 
-  /**
-   * Stops all looping gameplay sounds (chickens, snore, bottle throw).
-   */
   stopAllGameplaySounds() {
     this.stopChickenSound();
     this.stopSmallChickenSound();

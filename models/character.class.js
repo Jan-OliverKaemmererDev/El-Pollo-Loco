@@ -117,36 +117,32 @@ class Character extends MoveableObject {
 
     /**
      * Called every frame from World.gameLoop
-     * @param {number} dt 
+     * @param {number} dt - Clamped delta time in milliseconds.
      */
     update(dt) {
         this.updateGravity(dt);
-
-        this.movementTimer += dt;
-        if (this.movementTimer > 1000 / 60) {
-            this.handleMovementTick();
-            this.movementTimer = 0;
-        }
+        this.handleMovementTick(dt);
 
         this.walkingTimer += dt;
-        if (this.walkingTimer > 100) {
+        if (this.walkingTimer >= 100) {
             this.handleWalkingAnimation();
-            this.walkingTimer = 0;
+            this.walkingTimer -= 100;
         }
 
         this.stateTimer += dt;
-        if (this.stateTimer > 200) {
+        if (this.stateTimer >= 200) {
             this.handleStateAnimation();
-            this.stateTimer = 0;
+            this.stateTimer -= 200;
         }
     }
 
     /**
-     * Handles one frame of the movement loop: processes input, stops snoring, checks landing, and updates the camera.
+     * Handles one frame of movement: processes input, stops snoring, checks landing, and updates the camera.
+     * @param {number} dt - Delta time in milliseconds.
      */
-    handleMovementTick() {
+    handleMovementTick(dt) {
         if (!this.isDead() && !this.world.isWon) {
-            this.handleMovement();
+            this.handleMovement(dt);
         }
         if (this.idleTimer <= 2000) {
             if (typeof soundManager !== 'undefined') soundManager.stopSnoreSound();
@@ -157,15 +153,16 @@ class Character extends MoveableObject {
 
     /**
      * Processes keyboard input to move the character left, right, or jump.
+     * @param {number} dt - Delta time in milliseconds.
      */
-    handleMovement() {
+    handleMovement(dt) {
         if (this.world.keyboard.RIGHT && this.x < this.world.level.level_end_x) {
-            this.moveRight();
+            this.moveRight(dt);
             this.otherDirection = false;
             this.idleTimer = 0;
         }
         if (this.world.keyboard.LEFT && this.x > -600) {
-            this.moveLeft();
+            this.moveLeft(dt);
             this.otherDirection = true;
             this.idleTimer = 0;
         }
@@ -226,14 +223,16 @@ class Character extends MoveableObject {
             this.isDeadAnimationTriggered = true;
             if (typeof soundManager !== 'undefined') soundManager.playDeathScreamSound();
             this.currentImage = 0;
-            setTimeout(() => {
+            this.world.schedule(() => {
                 this.world.showGameOverScreen();
             }, (this.IMAGES_DEAD.length * 200) + 500);
         }
         if (this.currentImage < this.IMAGES_DEAD.length) {
             this.playAnimation(this.IMAGES_DEAD);
         } else {
-            this.loadImage(this.IMAGES_DEAD[this.IMAGES_DEAD.length - 1]);
+            const finalPath = this.IMAGES_DEAD[this.IMAGES_DEAD.length - 1];
+            this.sprite = this.imageCache[finalPath] || assetManager.getSprite(finalPath);
+            this.img = this.sprite.img;
         }
     }
 

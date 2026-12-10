@@ -2,6 +2,7 @@ let canvas;
 let world;
 let keyboard = new Keyboard();
 let soundManager = new SoundManager();
+let mobileControlsBound = false;
 
 /**
  * Initializes the game world and sets up mobile controls and sounds.
@@ -16,6 +17,7 @@ function init() {
 
   document.getElementById("mobile-controls").classList.remove("hidden");
 
+  soundManager.unlock();
   soundManager.playBackgroundMusic();
   soundManager.playChickenSound();
   soundManager.playSmallChickenSound();
@@ -146,13 +148,52 @@ function syncButtonUI(btn, isMuted) {
   }
 }
 
-// Initial sync on page load (before startGame)
-document.addEventListener("DOMContentLoaded", syncMuteButtons);
+// Initial sync, background asset preload, and mobile control binding on page load
+document.addEventListener("DOMContentLoaded", () => {
+  syncMuteButtons();
+  bindMobileControls();
+  if (typeof assetManager !== "undefined") {
+    assetManager.preloadAll();
+  }
+});
+
+// Pause game loop and sounds cleanly when switching apps/tabs on mobile or desktop
+document.addEventListener("visibilitychange", () => {
+  if (!world || !world.isRunning) return;
+  if (document.hidden) {
+    world.setPaused(true);
+    resetKeyboardState();
+    soundManager.pauseAllForBackground();
+  } else {
+    world.setPaused(false);
+    soundManager.resumeAfterBackground();
+    if (!soundManager.isSoundsMuted) {
+      playActiveGameSounds();
+    }
+  }
+});
 
 /**
- * Binds touch events to mobile control buttons.
+ * Resets all keyboard/touch input flags (e.g. on tab switch or blur).
+ */
+function resetKeyboardState() {
+  keyboard.LEFT = false;
+  keyboard.RIGHT = false;
+  keyboard.UP = false;
+  keyboard.DOWN = false;
+  keyboard.SPACE = false;
+  keyboard.D = false;
+}
+
+window.addEventListener("blur", resetKeyboardState);
+
+/**
+ * Binds pointer/touch events to mobile control buttons once.
  */
 function bindMobileControls() {
+  if (mobileControlsBound) return;
+  mobileControlsBound = true;
+
   bindTouchEvents("btn-mobile-left", "LEFT");
   bindTouchEvents("btn-mobile-right", "RIGHT");
   bindTouchEvents("btn-mobile-jump", "SPACE");
@@ -165,22 +206,35 @@ function bindMobileControls() {
 }
 
 /**
- * Helper to bind touchstart and touchend to a button to toggle a keyboard state.
+ * Helper to bind pointerdown/up/cancel/leave to a button to toggle a keyboard state reliably.
  * @param {string} id - The ID of the button element.
  * @param {string} keyCode - The keyboard state property to toggle (e.g. "LEFT").
  */
 function bindTouchEvents(id, keyCode) {
   const btn = document.getElementById(id);
-  if (btn) {
-    btn.addEventListener("touchstart", (e) => {
-      e.preventDefault();
-      keyboard[keyCode] = true;
-    });
-    btn.addEventListener("touchend", (e) => {
-      e.preventDefault();
-      keyboard[keyCode] = false;
-    });
-  }
+  if (!btn) return;
+
+  const press = (e) => {
+    e.preventDefault();
+    keyboard[keyCode] = true;
+    if (btn.setPointerCapture && e.pointerId !== undefined) {
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    }
+  };
+
+  const release = (e) => {
+    e.preventDefault();
+    keyboard[keyCode] = false;
+  };
+
+  btn.addEventListener("pointerdown", press, { passive: false });
+  btn.addEventListener("pointerup", release, { passive: false });
+  btn.addEventListener("pointercancel", release, { passive: false });
+  btn.addEventListener("lostpointercapture", () => {
+    keyboard[keyCode] = false;
+  });
 }
 
 /**

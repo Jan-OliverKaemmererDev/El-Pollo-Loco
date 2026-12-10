@@ -24,13 +24,13 @@ class Coin extends MoveableObject {
 
   /**
    * Called every frame from World.gameLoop
-   * @param {number} dt 
+   * @param {number} dt - Delta time in milliseconds.
    */
   update(dt) {
     this.animationTimer += dt;
-    if (this.animationTimer > 250) {
+    if (this.animationTimer >= 250) {
       this.playAnimation(this.IMAGES);
-      this.animationTimer = 0;
+      this.animationTimer -= 250;
     }
   }
 }

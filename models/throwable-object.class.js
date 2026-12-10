@@ -43,27 +43,24 @@ class ThrowableObject extends MoveableObject {
 
   /**
    * Called every frame from World.gameLoop
-   * @param {number} dt 
+   * @param {number} dt - Delta time in milliseconds.
    */
   update(dt) {
     this.updateGravity(dt);
 
-    this.movementTimer += dt;
-    if (this.movementTimer > 25) {
-      if (!this.isSplashed) {
-        this.x += this.otherDirection ? -10 : 10;
-      }
-      this.movementTimer = 0;
+    if (!this.isSplashed) {
+      const dx = 10 * (dt / 25);
+      this.x += this.otherDirection ? -dx : dx;
     }
 
     this.animationTimer += dt;
-    if (this.animationTimer > 50) {
+    if (this.animationTimer >= 50) {
       if (this.isSplashed) {
         this.playAnimation(this.IMAGES_SPLASH);
       } else {
         this.playAnimation(this.IMAGES_ROTATION);
       }
-      this.animationTimer = 0;
+      this.animationTimer -= 50;
     }
   }
 

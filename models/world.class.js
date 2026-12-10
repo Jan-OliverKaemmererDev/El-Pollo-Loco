@@ -18,8 +18,10 @@ class World extends CollisionHandler {
   throwCooldown = false;
   isWon = false;
   isRunning = true;
+  isPaused = false;
   lastTime = 0;
-  collisionTimer = 0;
+  rafId = null;
+  scheduledTimers = [];
 
   /**
    * Creates a new World instance, initializes the canvas and starts the game loop.
@@ -28,13 +30,37 @@ class World extends CollisionHandler {
    */
   constructor(canvas, keyboard) {
     super();
-    this.ctx = canvas.getContext("2d");
+    this.ctx = canvas.getContext("2d", { alpha: false });
     this.canvas = canvas;
     this.keyboard = keyboard;
     this.setWorld();
-    
+
     this.lastTime = performance.now();
-    requestAnimationFrame((ts) => this.gameLoop(ts));
+    this.rafId = requestAnimationFrame((ts) => this.gameLoop(ts));
+  }
+
+  /**
+   * Schedules a callback after delayMs driven by the game loop (pauses and clears cleanly).
+   * @param {Function} callback - Function to invoke when delay elapses.
+   * @param {number} delayMs - Delay in milliseconds.
+   */
+  schedule(callback, delayMs) {
+    this.scheduledTimers.push({ remaining: delayMs, callback });
+  }
+
+  /**
+   * Advances and fires scheduled game-loop timers.
+   * @param {number} dt - Delta time in milliseconds.
+   */
+  updateTimers(dt) {
+    for (let i = this.scheduledTimers.length - 1; i >= 0; i--) {
+      const timer = this.scheduledTimers[i];
+      timer.remaining -= dt;
+      if (timer.remaining <= 0) {
+        this.scheduledTimers.splice(i, 1);
+        timer.callback();
+      }
+    }
   }
 
   /**
@@ -56,41 +82,69 @@ class World extends CollisionHandler {
     let dt = timestamp - this.lastTime;
     this.lastTime = timestamp;
 
-    this.update(dt);
-    this.draw();
+    if (!this.isPaused && dt > 0) {
+      dt = Math.min(dt, 50);
+      this.update(dt);
+      this.draw();
+    }
 
-    requestAnimationFrame((ts) => this.gameLoop(ts));
+    this.rafId = requestAnimationFrame((ts) => this.gameLoop(ts));
   }
 
   /**
-   * Stops the game loop
+   * Pauses or resumes the game loop cleanly (e.g. when tab goes to background).
+   * @param {boolean} paused - Whether to pause the loop.
+   */
+  setPaused(paused) {
+    this.isPaused = paused;
+    if (!paused) {
+      this.lastTime = performance.now();
+    }
+  }
+
+  /**
+   * Stops the game loop and clears all pending game timers.
    */
   stop() {
     this.isRunning = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.scheduledTimers = [];
   }
 
   /**
    * Updates the game logic for all objects
-   * @param {number} dt - Delta time since last frame
+   * @param {number} dt - Clamped delta time in milliseconds since last frame
    */
   update(dt) {
-    if (this.character.update) this.character.update(dt);
-    this.level.enemies.forEach(e => { if (e.update) e.update(dt); });
-    this.level.clouds.forEach(c => { if (c.update) c.update(dt); });
-    this.level.collectableObjects.forEach(c => { if (c.update) c.update(dt); });
-    this.throwableObjects.forEach(t => { if (t.update) t.update(dt); });
+    this.updateTimers(dt);
 
-    this.collisionTimer += dt;
-    if (this.collisionTimer > 1000 / 60) {
-      this.checkCollisions();
-      this.checkThrowObjects();
-      this.checkBottleCollisions();
-      this.checkBottleHitsEnemy();
-      this.checkBottleHitsGround();
-      this.checkBossVisibility();
-      
-      this.collisionTimer = 0;
+    if (this.character.update) this.character.update(dt);
+    for (let i = 0; i < this.level.enemies.length; i++) {
+      const e = this.level.enemies[i];
+      if (e.update) e.update(dt);
     }
+    for (let i = 0; i < this.level.clouds.length; i++) {
+      const c = this.level.clouds[i];
+      if (c.update) c.update(dt);
+    }
+    for (let i = 0; i < this.level.collectableObjects.length; i++) {
+      const c = this.level.collectableObjects[i];
+      if (c.update) c.update(dt);
+    }
+    for (let i = 0; i < this.throwableObjects.length; i++) {
+      const t = this.throwableObjects[i];
+      if (t.update) t.update(dt);
+    }
+
+    this.checkCollisions();
+    this.checkThrowObjects();
+    this.checkBottleCollisions();
+    this.checkBottleHitsEnemy();
+    this.checkBottleHitsGround();
+    this.checkBossVisibility();
   }
 
   /**
@@ -120,7 +174,7 @@ class World extends CollisionHandler {
     this.throwableObjects.push(bottle);
     this.bottleBar.setPercentage(this.bottleBar.percentage - 10);
     this.throwCooldown = true;
-    setTimeout(() => {
+    this.schedule(() => {
       this.throwCooldown = false;
     }, 2000);
   }
@@ -139,18 +193,23 @@ class World extends CollisionHandler {
   }
 
   /**
-   * Main draw loop: clears the canvas and renders all game objects each frame.
+   * Main draw loop: renders only visible objects inside the camera viewport.
    */
   draw() {
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.ctx.translate(this.camera_x, 0);
-    this.addObjectsToMap(this.level.backgroundObjects);
-    this.addObjectsToMap(this.level.clouds);
-    this.ctx.translate(-this.camera_x, 0);
+    const camX = Math.round(this.camera_x);
+    const viewLeft = -camX - 100;
+    const viewRight = -camX + this.canvas.width + 100;
+
+    this.ctx.translate(camX, 0);
+    this.addObjectsToMap(this.level.backgroundObjects, viewLeft, viewRight);
+    this.addObjectsToMap(this.level.clouds, viewLeft, viewRight);
+    this.ctx.translate(-camX, 0);
+
     this.drawStatusBars();
-    this.ctx.translate(this.camera_x, 0);
-    this.drawGameObjects();
-    this.ctx.translate(-this.camera_x, 0);
+
+    this.ctx.translate(camX, 0);
+    this.drawGameObjects(viewLeft, viewRight);
+    this.ctx.translate(-camX, 0);
   }
 
   /**
@@ -167,53 +226,49 @@ class World extends CollisionHandler {
 
   /**
    * Draws all dynamic game objects (character, enemies, collectables, thrown bottles).
+   * @param {number} viewLeft - Left culling boundary in world coordinates.
+   * @param {number} viewRight - Right culling boundary in world coordinates.
    */
-  drawGameObjects() {
+  drawGameObjects(viewLeft, viewRight) {
     this.addToMap(this.character);
-    this.addObjectsToMap(this.level.enemies);
-    this.addObjectsToMap(this.level.collectableObjects);
-    this.addObjectsToMap(this.throwableObjects);
+    this.addObjectsToMap(this.level.enemies, viewLeft, viewRight);
+    this.addObjectsToMap(this.level.collectableObjects, viewLeft, viewRight);
+    this.addObjectsToMap(this.throwableObjects, viewLeft, viewRight);
   }
 
   /**
-   * Adds an array of objects to the canvas.
+   * Adds visible objects from an array to the canvas (frustum culled).
    * @param {DrawableObject[]} objects - The array of objects to draw.
+   * @param {number} viewLeft - Left culling boundary.
+   * @param {number} viewRight - Right culling boundary.
    */
-  addObjectsToMap(objects) {
-    objects.forEach((o) => {
-      this.addToMap(o);
-    });
+  addObjectsToMap(objects, viewLeft, viewRight) {
+    for (let i = 0; i < objects.length; i++) {
+      const o = objects[i];
+      if (o.x + o.width >= viewLeft && o.x <= viewRight) {
+        this.addToMap(o);
+      }
+    }
   }
 
   /**
-   * Adds a single object to the canvas, handling mirrored rendering if needed.
+   * Adds a single object to the canvas, handling mirrored rendering without save/restore overhead.
    * @param {DrawableObject} mo - The object to draw.
    */
   addToMap(mo) {
-    if (mo.otherDirection) this.flipImage(mo);
-    mo.draw(this.ctx);
-    mo.drawFrame(this.ctx);
-    if (mo.otherDirection) this.flipImageBack(mo);
-  }
-
-  /**
-   * Flips the canvas context horizontally to draw a mirrored object.
-   * @param {DrawableObject} mo - The object to flip.
-   */
-  flipImage(mo) {
-    this.ctx.save();
-    this.ctx.translate(mo.width, 0);
-    this.ctx.scale(-1, 1);
-    mo.x = mo.x * -1;
-  }
-
-  /**
-   * Restores the canvas context after drawing a mirrored object.
-   * @param {DrawableObject} mo - The object to restore.
-   */
-  flipImageBack(mo) {
-    mo.x = mo.x * -1;
-    this.ctx.restore();
+    if (mo.otherDirection) {
+      const offsetX = mo.x + mo.width;
+      const origX = mo.x;
+      this.ctx.translate(offsetX, 0);
+      this.ctx.scale(-1, 1);
+      mo.x = 0;
+      mo.draw(this.ctx);
+      mo.x = origX;
+      this.ctx.scale(-1, 1);
+      this.ctx.translate(-offsetX, 0);
+    } else {
+      mo.draw(this.ctx);
+    }
   }
 
   /**
@@ -241,7 +296,7 @@ class World extends CollisionHandler {
     if (this.isWon) return;
     if (this.isEndbossDead()) {
       this.isWon = true;
-      setTimeout(() => {
+      this.schedule(() => {
         showWin();
       }, 500);
     }

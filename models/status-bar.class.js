@@ -34,7 +34,8 @@ class StatusBar extends DrawableObject {
   setPercentage(percentage) {
     this.percentage = percentage;
     let path = this.IMAGES[this.resolveImageIndex()];
-    this.img = this.imageCache[path];
+    this.sprite = this.imageCache[path] || assetManager.getSprite(path);
+    this.img = this.sprite.img;
   }
 
   /**

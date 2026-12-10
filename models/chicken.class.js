@@ -35,33 +35,30 @@ class Chicken extends MoveableObject {
 
   /**
    * Called every frame from World.gameLoop
-   * @param {number} dt 
+   * @param {number} dt - Delta time in milliseconds.
    */
   update(dt) {
-    this.movementTimer += dt;
-    if (this.movementTimer > 1000 / 60) {
-      this.handleMovement();
-      this.movementTimer = 0;
-    }
+    this.handleMovement(dt);
 
     this.walkingTimer += dt;
-    if (this.walkingTimer > 300) {
+    if (this.walkingTimer >= 300) {
       this.handleWalkingAnimation();
-      this.walkingTimer = 0;
+      this.walkingTimer -= 300;
     }
   }
 
   /**
    * Checks if the chicken can act and moves it towards the character.
+   * @param {number} dt - Delta time in milliseconds.
    */
-  handleMovement() {
+  handleMovement(dt) {
     if (!this.canAct()) return;
     if (this.isColliding(this.world.character)) return;
     if (this.x > this.world.character.x + 10) {
-      this.moveLeft();
+      this.moveLeft(dt);
       this.otherDirection = false;
     } else if (this.x < this.world.character.x - 10) {
-      this.moveRight();
+      this.moveRight(dt);
       this.otherDirection = true;
     }
   }

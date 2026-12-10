@@ -7,12 +7,13 @@ class CollisionHandler {
    * Checks for collisions between the character and all enemies.
    */
   checkCollisions() {
-    this.level.enemies.forEach((enemy) => {
+    for (let i = 0; i < this.level.enemies.length; i++) {
+      const enemy = this.level.enemies[i];
       if (this.character.isColliding(enemy)) {
         this.handleEnemyCollision(enemy);
         this.checkWinCondition();
       }
-    });
+    }
   }
 
   /**
@@ -64,7 +65,7 @@ class CollisionHandler {
   handleChickenStomp(enemy) {
     enemy.die();
     this.character.bounce();
-    setTimeout(() => {
+    this.schedule(() => {
       let index = this.level.enemies.indexOf(enemy);
       if (index > -1) {
         this.level.enemies.splice(index, 1);
@@ -87,13 +88,15 @@ class CollisionHandler {
 
   /**
    * Checks for collisions between the character and collectable objects (bottles, coins, hearts).
+   * Iterates backwards so splicing collected items never skips adjacent entries.
    */
   checkBottleCollisions() {
-    this.level.collectableObjects.forEach((item, index) => {
+    for (let i = this.level.collectableObjects.length - 1; i >= 0; i--) {
+      const item = this.level.collectableObjects[i];
       if (this.character.isColliding(item)) {
-        this.handleItemPickup(item, index);
+        this.handleItemPickup(item, i);
       }
-    });
+    }
   }
 
   /**
@@ -138,40 +141,53 @@ class CollisionHandler {
    * Checks if any thrown bottle has hit an enemy.
    */
   checkBottleHitsEnemy() {
-    this.throwableObjects.forEach((bottle, bIndex) => {
-      this.level.enemies.forEach((enemy) => {
-        if (bottle.isColliding(enemy) && !enemy.isDead && !bottle.isSplashed) {
-          this.handleBottleHit(bottle, bIndex, enemy);
+    for (let b = 0; b < this.throwableObjects.length; b++) {
+      const bottle = this.throwableObjects[b];
+      if (bottle.isSplashed) continue;
+      for (let e = 0; e < this.level.enemies.length; e++) {
+        const enemy = this.level.enemies[e];
+        if (!enemy.isDead && bottle.isColliding(enemy)) {
+          this.handleBottleHit(bottle, enemy);
+          break;
         }
-      });
-    });
+      }
+    }
   }
 
   /**
    * Handles a bottle hitting an enemy, distinguishing between chickens and the Endboss.
    * @param {ThrowableObject} bottle - The bottle that hit.
-   * @param {number} bIndex - The index of the bottle.
    * @param {MoveableObject} enemy - The enemy that was hit.
    */
-  handleBottleHit(bottle, bIndex, enemy) {
+  handleBottleHit(bottle, enemy) {
     if (enemy instanceof Chicken) {
-      this.handleBottleHitsChicken(bottle, bIndex, enemy);
+      this.handleBottleHitsChicken(bottle, enemy);
     } else if (enemy instanceof Endboss) {
-      this.handleBottleHitsEndboss(bottle, bIndex, enemy);
+      this.handleBottleHitsEndboss(bottle, enemy);
     }
+  }
+
+  /**
+   * Removes a splashed bottle safely by object reference.
+   * @param {ThrowableObject} bottle - The bottle to remove.
+   */
+  scheduleBottleRemoval(bottle) {
+    this.schedule(() => {
+      let index = this.throwableObjects.indexOf(bottle);
+      if (index > -1) this.throwableObjects.splice(index, 1);
+    }, 300);
   }
 
   /**
    * Handles a bottle hitting a chicken: kills it, splashes the bottle, and spawns a drop.
    * @param {ThrowableObject} bottle - The bottle that hit.
-   * @param {number} bIndex - The index of the bottle.
    * @param {Chicken} enemy - The chicken that was hit.
    */
-  handleBottleHitsChicken(bottle, bIndex, enemy) {
+  handleBottleHitsChicken(bottle, enemy) {
     enemy.die();
     bottle.splash();
-    setTimeout(() => this.throwableObjects.splice(bIndex, 1), 300);
-    setTimeout(() => {
+    this.scheduleBottleRemoval(bottle);
+    this.schedule(() => {
       let index = this.level.enemies.indexOf(enemy);
       if (index > -1) {
         this.level.enemies.splice(index, 1);
@@ -183,16 +199,15 @@ class CollisionHandler {
   /**
    * Handles a bottle hitting the Endboss: applies damage and checks for death.
    * @param {ThrowableObject} bottle - The bottle that hit.
-   * @param {number} bIndex - The index of the bottle.
    * @param {Endboss} enemy - The Endboss that was hit.
    */
-  handleBottleHitsEndboss(bottle, bIndex, enemy) {
+  handleBottleHitsEndboss(bottle, enemy) {
     enemy.energy -= 20;
     if (enemy.energy < 0) enemy.energy = 0;
     this.bossBar.setPercentage(enemy.energy);
     enemy.playHurt();
     bottle.splash();
-    setTimeout(() => this.throwableObjects.splice(bIndex, 1), 300);
+    this.scheduleBottleRemoval(bottle);
     if (enemy.energy == 0) enemy.die();
     this.checkWinCondition();
   }
@@ -201,14 +216,12 @@ class CollisionHandler {
    * Checks if any thrown bottle has hit the ground and triggers a splash.
    */
   checkBottleHitsGround() {
-    this.throwableObjects.forEach((bottle) => {
+    for (let i = 0; i < this.throwableObjects.length; i++) {
+      const bottle = this.throwableObjects[i];
       if (bottle.y >= 360 && !bottle.isSplashed) {
         bottle.splash();
-        setTimeout(() => {
-          let index = this.throwableObjects.indexOf(bottle);
-          if (index > -1) this.throwableObjects.splice(index, 1);
-        }, 300);
+        this.scheduleBottleRemoval(bottle);
       }
-    });
+    }
   }
 }

@@ -82,28 +82,23 @@ class Endboss extends MoveableObject {
 
   /**
    * Called every frame from World.gameLoop
-   * @param {number} dt 
+   * @param {number} dt - Delta time in milliseconds.
    */
   update(dt) {
     this.updateGravity(dt);
-
-    this.movementTimer += dt;
-    if (this.movementTimer > 1000 / 60) {
-      this.checkFirstContact();
-      this.moveTowardsCharacter();
-      this.movementTimer = 0;
-    }
+    this.checkFirstContact();
+    this.moveTowardsCharacter(dt);
 
     this.stateTimer += dt;
-    if (this.stateTimer > 200) {
+    if (this.stateTimer >= 200) {
       this.playStates();
-      this.stateTimer = 0;
+      this.stateTimer -= 200;
     }
 
     this.attackTimer += dt;
-    if (this.attackTimer > 2500) {
+    if (this.attackTimer >= 2500) {
       this.triggerRandomAttack();
-      this.attackTimer = 0;
+      this.attackTimer -= 2500;
     }
   }
 
@@ -114,7 +109,7 @@ class Endboss extends MoveableObject {
     if (!this.hadFirstContact && this.world && this.world.character.x > 2300) {
       this.hadFirstContact = true;
       this.isAlert = true;
-      setTimeout(() => {
+      this.world.schedule(() => {
         this.isAlert = false;
       }, 1500);
     }
@@ -136,15 +131,16 @@ class Endboss extends MoveableObject {
 
   /**
    * Moves the Endboss towards the character if conditions are met.
+   * @param {number} dt - Delta time in milliseconds.
    */
-  moveTowardsCharacter() {
+  moveTowardsCharacter(dt) {
     if (!this.canMove()) return;
     if (this.isColliding(this.world.character)) return;
     if (this.world && this.x > this.world.character.x + 0.5) {
-      this.moveLeft();
+      this.moveLeft(dt);
       this.otherDirection = false;
     } else if (this.world && this.x < this.world.character.x - 0.5) {
-      this.moveRight();
+      this.moveRight(dt);
       this.otherDirection = true;
     }
   }
@@ -197,7 +193,9 @@ class Endboss extends MoveableObject {
     } else if (this.hadFirstContact) {
       this.playAnimation(this.IMAGES_WALKING);
     } else {
-      this.loadImage(this.IMAGES_ALERT[0]);
+      const idlePath = this.IMAGES_ALERT[0];
+      this.sprite = this.imageCache[idlePath] || assetManager.getSprite(idlePath);
+      this.img = this.sprite.img;
     }
   }
 
@@ -219,10 +217,12 @@ class Endboss extends MoveableObject {
     this.speedY = 15;
     let originalSpeed = this.speed;
     this.speed = 15;
-    setTimeout(() => {
-      this.isAttacking = false;
-      this.speed = originalSpeed;
-    }, 1000);
+    if (this.world) {
+      this.world.schedule(() => {
+        this.isAttacking = false;
+        this.speed = originalSpeed;
+      }, 1000);
+    }
   }
 
   /**
@@ -252,9 +252,11 @@ class Endboss extends MoveableObject {
    */
   playHurt() {
     this.isHurt = true;
-    setTimeout(() => {
-      this.isHurt = false;
-    }, 400);
+    if (this.world) {
+      this.world.schedule(() => {
+        this.isHurt = false;
+      }, 400);
+    }
   }
 
   /**
